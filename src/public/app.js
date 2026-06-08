@@ -156,6 +156,10 @@ function renderCalendar() {
       lockEl.className = 'cell-lock';
       lockEl.textContent = '🔒';
       cell.appendChild(lockEl);
+      const hintEl = document.createElement('div');
+      hintEl.className = 'cell-locked-hint';
+      hintEl.textContent = '💡 ideas';
+      cell.appendChild(hintEl);
     }
 
     if (count > 0) {
@@ -172,7 +176,9 @@ function renderCalendar() {
       cell.appendChild(countEl);
     }
 
-    if (!isPast && !isBlocked && !isLocked) {
+    if (isLocked) {
+      cell.addEventListener('click', () => openActModal(ds));
+    } else if (!isPast && !isBlocked) {
       cell.addEventListener('click', () => handleVote(ds));
     }
 

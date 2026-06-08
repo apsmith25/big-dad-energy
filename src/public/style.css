@@ -338,7 +338,8 @@ html, body {
 .cal-cell.voted   { background: var(--blue-bg); border-color: var(--blue-border); border-width: 2px; }
 .cal-cell.voted .cell-date { color: #1e40af; }
 
-.cal-cell.locked  { background: var(--green-bg); border-color: var(--green-border); border-width: 2px; cursor: default; }
+.cal-cell.locked  { background: var(--green-bg); border-color: var(--green-border); border-width: 2px; cursor: pointer; }
+.cal-cell.locked:active { transform: scale(0.93); }
 .cal-cell.locked .cell-date { color: #064e3b; }
 
 .cal-cell:not(.empty):not(.past):not(.blocked):not(.locked):active { transform: scale(0.92); }
@@ -363,6 +364,15 @@ html, body {
 .cell-lock {
   font-size: 0.9rem;
   line-height: 1;
+}
+
+.cell-locked-hint {
+  font-size: 0.5rem;
+  font-weight: 700;
+  color: #065f46;
+  opacity: 0.7;
+  letter-spacing: 0.02em;
+  text-align: center;
 }
 
 /* Avatar row */
@@ -456,6 +466,7 @@ html, body {
   overflow: hidden;
   border: 1.5px solid var(--cell-border);
   background: #fff;
+  align-self: stretch;
 }
 
 .activities-header {
