@@ -1,65 +1,141 @@
-const express = require('express');
-const Database = require('better-sqlite3');
-const cookieParser = require('cookie-parser');
-const { v4: uuidv4 } = require('uuid');
-const path = require('path');
-const fs = require('fs');
+const express    = require('express');
+const Database   = require('better-sqlite3');
+const session    = require('cookie-session');
+const passport   = require('passport');
+const { Strategy: GoogleStrategy } = require('passport-google-oauth20');
+const path       = require('path');
+const fs         = require('fs');
 
-const PORT = process.env.PORT || 3000;
-const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
+// ── Config ────────────────────────────────────────────────────────────────────
+const PORT           = process.env.PORT            || 3000;
+const DATA_DIR       = process.env.DATA_DIR        || path.join(__dirname, '..', 'data');
+const SESSION_SECRET = process.env.SESSION_SECRET  || 'fallback-change-in-env';
+const CLIENT_ID      = process.env.GOOGLE_CLIENT_ID;
+const CLIENT_SECRET  = process.env.GOOGLE_CLIENT_SECRET;
+const BASE_URL       = process.env.BASE_URL        || 'https://smith-home-server.tail764706.ts.net';
+// Optional comma-separated email allowlist. If empty, anyone with Google can sign in.
+const ALLOWED_EMAILS = process.env.ALLOWED_EMAILS
+  ? new Set(process.env.ALLOWED_EMAILS.split(',').map(e => e.trim().toLowerCase()))
+  : null;
 
+if (!CLIENT_ID || !CLIENT_SECRET) {
+  console.warn('⚠️  GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET not set — auth will fail');
+}
+
+// ── Database ──────────────────────────────────────────────────────────────────
 fs.mkdirSync(DATA_DIR, { recursive: true });
-
 const db = new Database(path.join(DATA_DIR, 'boysday.db'));
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS votes (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    date        TEXT    NOT NULL,
-    voter_id    TEXT    NOT NULL,
-    voter_name  TEXT    NOT NULL DEFAULT 'Someone',
-    created_at  DATETIME DEFAULT CURRENT_TIMESTAMP,
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    date         TEXT    NOT NULL,
+    voter_id     TEXT    NOT NULL,
+    voter_name   TEXT    NOT NULL DEFAULT 'Someone',
+    voter_photo  TEXT,
+    created_at   DATETIME DEFAULT CURRENT_TIMESTAMP,
     UNIQUE(date, voter_id)
   )
 `);
 
+// Migration: add voter_photo if the table predates it
+const existingCols = db.prepare('PRAGMA table_info(votes)').all().map(c => c.name);
+if (!existingCols.includes('voter_photo')) {
+  db.exec('ALTER TABLE votes ADD COLUMN voter_photo TEXT');
+}
+
+// ── Passport ──────────────────────────────────────────────────────────────────
+passport.serializeUser((user, done) => {
+  done(null, {
+    id:    user.id,
+    name:  user.displayName,
+    photo: user.photos?.[0]?.value?.replace(/=s\d+-c$/, '=s64-c') || null,
+    email: user.emails?.[0]?.value || null,
+  });
+});
+passport.deserializeUser((obj, done) => done(null, obj));
+
+passport.use(new GoogleStrategy(
+  {
+    clientID:     CLIENT_ID,
+    clientSecret: CLIENT_SECRET,
+    callbackURL:  `${BASE_URL}/auth/google/callback`,
+  },
+  (accessToken, refreshToken, profile, done) => {
+    const email = profile.emails?.[0]?.value?.toLowerCase();
+    if (ALLOWED_EMAILS && !ALLOWED_EMAILS.has(email)) {
+      return done(null, false, { message: 'not allowed' });
+    }
+    done(null, profile);
+  }
+));
+
+// ── App ───────────────────────────────────────────────────────────────────────
 const app = express();
 app.use(express.json());
-app.use(cookieParser());
-app.use(express.static(path.join(__dirname, 'public')));
 
-// Ensure voter_id cookie exists on every request
-app.use((req, res, next) => {
-  if (!req.cookies.voter_id) {
-    const id = uuidv4();
-    res.cookie('voter_id', id, {
-      maxAge: 365 * 24 * 60 * 60 * 1000,
-      httpOnly: true,
-      sameSite: 'lax',
-    });
-    req.voterId = id;
-  } else {
-    req.voterId = req.cookies.voter_id;
-  }
+app.use(session({
+  name:   'boysday',
+  secret: SESSION_SECRET,
+  maxAge: 30 * 24 * 60 * 60 * 1000,
+  sameSite: 'lax',
+}));
+
+// Passport 0.6+ needs regenerate/save shims when using cookie-session
+app.use((req, _res, next) => {
+  if (req.session && !req.session.regenerate) req.session.regenerate = cb => cb();
+  if (req.session && !req.session.save)       req.session.save       = cb => cb();
   next();
 });
 
-// ── Helpers ──────────────────────────────────────────────────────────────────
+app.use(passport.initialize());
+app.use(passport.session());
 
+// ── Auth routes (no auth required) ───────────────────────────────────────────
+app.get('/login', (req, res) => {
+  if (req.user) return res.redirect('/');
+  res.sendFile(path.join(__dirname, 'public', 'login.html'));
+});
+
+app.get('/auth/google',
+  passport.authenticate('google', { scope: ['profile', 'email'] })
+);
+
+app.get('/auth/google/callback',
+  passport.authenticate('google', { failureRedirect: '/login?error=1' }),
+  (_req, res) => res.redirect('/')
+);
+
+app.get('/auth/logout', (req, res) => {
+  req.session = null;
+  res.redirect('/login');
+});
+
+// ── Auth gate for everything else ─────────────────────────────────────────────
+app.use((req, res, next) => {
+  if (/\.(css|js|png|ico|svg|woff2?)$/.test(req.path)) return next();
+  if (req.user) return next();
+  if (req.path.startsWith('/api/')) return res.status(401).json({ error: 'Not authenticated' });
+  res.redirect('/login');
+});
+
+app.use(express.static(path.join(__dirname, 'public')));
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
 const LOCK_THRESHOLD = 4;
 const BLOCKED_DAYS   = 14;
 
 function getLockedDates() {
   return db
-    .prepare(`SELECT date FROM votes GROUP BY date HAVING COUNT(*) >= ?`)
+    .prepare('SELECT date FROM votes GROUP BY date HAVING COUNT(*) >= ?')
     .all(LOCK_THRESHOLD)
     .map(r => r.date);
 }
 
 function buildBlockedSet(lockedDates) {
   const blocked = new Set();
-  for (const locked of lockedDates) {
-    const base = new Date(locked + 'T00:00:00');
+  for (const ld of lockedDates) {
+    const base = new Date(ld + 'T00:00:00');
     for (let i = 1; i <= BLOCKED_DAYS; i++) {
       const d = new Date(base);
       d.setDate(base.getDate() + i);
@@ -69,7 +145,8 @@ function buildBlockedSet(lockedDates) {
   return blocked;
 }
 
-// ── Routes ────────────────────────────────────────────────────────────────────
+// ── API ───────────────────────────────────────────────────────────────────────
+app.get('/api/me', (req, res) => res.json(req.user));
 
 // GET /api/calendar?month=YYYY-MM
 app.get('/api/calendar', (req, res) => {
@@ -78,18 +155,15 @@ app.get('/api/calendar', (req, res) => {
     return res.status(400).json({ error: 'Provide ?month=YYYY-MM' });
   }
 
-  const voterId = req.voterId;
-
-  // All votes for the requested month
-  const monthRows = db
-    .prepare(`SELECT date, voter_id, voter_name FROM votes WHERE date LIKE ?`)
+  const voterId  = req.user.id;
+  const rows     = db
+    .prepare('SELECT date, voter_id, voter_name, voter_photo FROM votes WHERE date LIKE ?')
     .all(`${month}%`);
 
-  // Build per-date map: { [date]: { voters: string[], myVote: bool } }
   const dates = {};
-  for (const row of monthRows) {
+  for (const row of rows) {
     if (!dates[row.date]) dates[row.date] = { voters: [], myVote: false };
-    dates[row.date].voters.push(row.voter_name);
+    dates[row.date].voters.push({ name: row.voter_name, photo: row.voter_photo });
     if (row.voter_id === voterId) dates[row.date].myVote = true;
   }
 
@@ -97,30 +171,20 @@ app.get('/api/calendar', (req, res) => {
   const lockedSet   = new Set(lockedDates);
   const blockedSet  = buildBlockedSet(lockedDates);
 
-  // Annotate locked flag on dates map
-  for (const d of Object.keys(dates)) {
-    dates[d].locked = lockedSet.has(d);
-  }
+  for (const d of Object.keys(dates)) dates[d].locked = lockedSet.has(d);
 
-  res.json({
-    month,
-    dates,
-    lockedDates,
-    blockedDates: [...blockedSet],
-  });
+  res.json({ month, dates, lockedDates, blockedDates: [...blockedSet] });
 });
 
-// POST /api/vote  body: { date, name }
+// POST /api/vote  body: { date }
 app.post('/api/vote', (req, res) => {
-  const { date, name } = req.body;
-  const voterId = req.voterId;
+  const { date } = req.body;
+  const { id: voterId, name: voterName, photo: voterPhoto } = req.user;
 
   if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     return res.status(400).json({ error: 'Invalid date' });
   }
-
-  const today = new Date().toISOString().slice(0, 10);
-  if (date < today) {
+  if (date < new Date().toISOString().slice(0, 10)) {
     return res.status(400).json({ error: 'Cannot vote on past dates' });
   }
 
@@ -129,48 +193,31 @@ app.post('/api/vote', (req, res) => {
   const lockedSet   = new Set(lockedDates);
 
   if (blockedSet.has(date) && !lockedSet.has(date)) {
-    return res.status(400).json({ error: 'Date is blacked out (within 2 weeks of a locked date)' });
+    return res.status(400).json({ error: 'Date is blacked out' });
   }
 
-  const voterName = ((name || '').trim() || 'Someone').slice(0, 30);
-
-  // Toggle vote
   const existing = db
-    .prepare(`SELECT id FROM votes WHERE date = ? AND voter_id = ?`)
+    .prepare('SELECT id FROM votes WHERE date = ? AND voter_id = ?')
     .get(date, voterId);
 
   if (existing) {
-    db.prepare(`DELETE FROM votes WHERE date = ? AND voter_id = ?`).run(date, voterId);
+    db.prepare('DELETE FROM votes WHERE date = ? AND voter_id = ?').run(date, voterId);
   } else {
     db.prepare(
-      `INSERT OR IGNORE INTO votes (date, voter_id, voter_name) VALUES (?, ?, ?)`
-    ).run(date, voterId, voterName);
+      'INSERT OR IGNORE INTO votes (date, voter_id, voter_name, voter_photo) VALUES (?, ?, ?, ?)'
+    ).run(date, voterId, voterName, voterPhoto);
   }
 
-  const voters = db
-    .prepare(`SELECT voter_name FROM votes WHERE date = ?`)
-    .all(date)
-    .map(r => r.voter_name);
+  const rows   = db.prepare('SELECT voter_name, voter_photo FROM votes WHERE date = ?').all(date);
+  const voters = rows.map(r => ({ name: r.voter_name, photo: r.voter_photo }));
 
   res.json({
-    action:     existing ? 'removed' : 'added',
+    action:    existing ? 'removed' : 'added',
     date,
     voters,
-    voteCount:  voters.length,
-    locked:     voters.length >= LOCK_THRESHOLD,
+    voteCount: voters.length,
+    locked:    voters.length >= LOCK_THRESHOLD,
   });
 });
 
-// POST /api/name  body: { name }  — persist display name in a JS-readable cookie
-app.post('/api/name', (req, res) => {
-  const raw = (req.body.name || '').trim().slice(0, 30);
-  if (!raw) return res.status(400).json({ error: 'Name required' });
-  res.cookie('voter_name', raw, {
-    maxAge: 365 * 24 * 60 * 60 * 1000,
-    httpOnly: false,
-    sameSite: 'lax',
-  });
-  res.json({ name: raw });
-});
-
-app.listen(PORT, () => console.log(`Boys' Day running on :${PORT}`));
+app.listen(PORT, () => console.log(`Boys' Day on :${PORT} — ${BASE_URL}`));

@@ -10,3 +10,8 @@ services:
     environment:
       - PORT=3000
       - DATA_DIR=/data
+      - BASE_URL=https://smith-home-server.tail764706.ts.net
+      - SESSION_SECRET=${BOYSDAY_SESSION_SECRET}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
+      - ALLOWED_EMAILS=${BOYSDAY_ALLOWED_EMAILS:-}

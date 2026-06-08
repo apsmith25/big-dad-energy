@@ -10,25 +10,30 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-
-  <!-- Name entry modal (shown on first visit) -->
-  <div id="name-overlay" class="overlay hidden">
-    <div class="modal">
-      <div class="modal-emoji">🍺</div>
-      <h2>Boys' Day</h2>
-      <p>Who are you?</p>
-      <input id="name-input" type="text" placeholder="Your name..." maxlength="20"
-             autocomplete="given-name" autocorrect="off" autocapitalize="words">
-      <button id="name-btn">Let's go →</button>
-    </div>
-  </div>
-
-  <!-- App shell -->
   <div id="app">
+
     <header class="app-header">
       <div class="header-title">🍺 Boys' Day</div>
-      <button id="name-chip" class="name-chip" title="Change your name"></button>
+      <div id="user-chip" class="user-chip">
+        <img id="user-avatar" class="user-avatar" src="" alt="" referrerpolicy="no-referrer">
+        <span id="user-name" class="user-name"></span>
+        <a href="/auth/logout" class="logout-link" title="Sign out">✕</a>
+      </div>
     </header>
+
+    <div class="info-strip">
+      <button class="info-toggle" id="info-toggle" aria-expanded="false">
+        <span class="info-icon">ℹ️</span>
+        <span class="info-label">How it works</span>
+        <span class="info-chevron">›</span>
+      </button>
+      <div class="info-body" id="info-body" hidden>
+        <div class="info-rule"><span>📅</span><span>Tap any date to throw your vote in</span></div>
+        <div class="info-rule"><span>🔒</span><span>4 votes locks that date — Boys' Day is on</span></div>
+        <div class="info-rule"><span>🚫</span><span>The 2 weeks after a locked date go dark</span></div>
+        <div class="info-rule"><span>↩️</span><span>Tap your voted date again to take it back</span></div>
+      </div>
+    </div>
 
     <nav class="month-nav">
       <button id="prev-btn" class="nav-btn" aria-label="Previous month">&#8249;</button>
@@ -45,15 +50,12 @@
     </div>
 
     <div class="legend">
-      <div class="legend-item"><span class="ld locked"></span>Locked (4+)</div>
+      <div class="legend-item"><span class="ld locked"></span>Locked in</div>
       <div class="legend-item"><span class="ld voted"></span>You're in</div>
       <div class="legend-item"><span class="ld partial"></span>Some votes</div>
       <div class="legend-item"><span class="ld blocked"></span>Blacked out</div>
     </div>
 
-    <div class="footer-note">
-      Tap a date to vote &bull; 4 votes locks it in &bull; 2-week blackout after each locked date
-    </div>
   </div>
 
   <script src="app.js"></script>
