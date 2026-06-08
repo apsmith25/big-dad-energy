@@ -1,0 +1,15 @@
+{
+  "name": "boysday",
+  "version": "1.0.0",
+  "description": "Boys' Day voting calendar — pick a date, lock it in at 4 votes",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^9.4.3",
+    "cookie-parser": "^1.4.6",
+    "express": "^4.18.3",
+    "uuid": "^9.0.1"
+  }
+}

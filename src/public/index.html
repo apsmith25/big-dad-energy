@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0f2d52">
+  <title>Boys' Day</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- Name entry modal (shown on first visit) -->
+  <div id="name-overlay" class="overlay hidden">
+    <div class="modal">
+      <div class="modal-emoji">🍺</div>
+      <h2>Boys' Day</h2>
+      <p>Who are you?</p>
+      <input id="name-input" type="text" placeholder="Your name..." maxlength="20"
+             autocomplete="given-name" autocorrect="off" autocapitalize="words">
+      <button id="name-btn">Let's go →</button>
+    </div>
+  </div>
+
+  <!-- App shell -->
+  <div id="app">
+    <header class="app-header">
+      <div class="header-title">🍺 Boys' Day</div>
+      <button id="name-chip" class="name-chip" title="Change your name"></button>
+    </header>
+
+    <nav class="month-nav">
+      <button id="prev-btn" class="nav-btn" aria-label="Previous month">&#8249;</button>
+      <h2 id="month-label" class="month-label"></h2>
+      <button id="next-btn" class="nav-btn" aria-label="Next month">&#8250;</button>
+    </nav>
+
+    <div class="cal-wrap">
+      <div class="cal-header">
+        <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span>
+        <span>Thu</span><span>Fri</span><span>Sat</span>
+      </div>
+      <div id="cal-grid" class="cal-grid"></div>
+    </div>
+
+    <div class="legend">
+      <div class="legend-item"><span class="ld locked"></span>Locked (4+)</div>
+      <div class="legend-item"><span class="ld voted"></span>You're in</div>
+      <div class="legend-item"><span class="ld partial"></span>Some votes</div>
+      <div class="legend-item"><span class="ld blocked"></span>Blacked out</div>
+    </div>
+
+    <div class="footer-note">
+      Tap a date to vote &bull; 4 votes locks it in &bull; 2-week blackout after each locked date
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
