@@ -56,7 +56,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('prev-btn').addEventListener('click', prevMonth);
   document.getElementById('next-btn').addEventListener('click', nextMonth);
 
-  await Promise.all([loadCalendar(), loadActivities()]);
+  await loadCalendar();   // calData must exist before renderActivities
+  await loadActivities();
 });
 
 // ── Month nav ─────────────────────────────────────────────────────────────────
@@ -334,21 +335,7 @@ function renderActivities() {
       sugsCell.appendChild(none);
     } else {
       for (const s of suggestions) {
-        const item = document.createElement('div');
-        item.className = 'act-item';
-        item.innerHTML = `
-          <span class="act-item-text">💡 ${escHtml(s.suggestion)}</span>
-          <span class="act-item-by">${escHtml(s.name.split(' ')[0])}</span>
-        `;
-        if (s.mine) {
-          const del = document.createElement('button');
-          del.className = 'act-delete';
-          del.title = 'Remove';
-          del.textContent = '✕';
-          del.addEventListener('click', () => deleteActivity(s.id, date));
-          item.appendChild(del);
-        }
-        sugsCell.appendChild(item);
+        sugsCell.appendChild(makeSuggestionRow(s, date));
       }
     }
 
@@ -379,13 +366,7 @@ function openActModal(date) {
     existing.innerHTML = `<div class="act-existing-empty">No suggestions yet — be first!</div>`;
   } else {
     for (const s of sugs) {
-      const el = document.createElement('div');
-      el.className = 'act-existing-item';
-      el.innerHTML = `
-        <span class="act-existing-text">💡 ${escHtml(s.suggestion)}</span>
-        <span class="act-existing-by">${escHtml(s.name.split(' ')[0])}</span>
-      `;
-      existing.appendChild(el);
+      existing.appendChild(makeSuggestionRow(s, date, true));
     }
   }
 
@@ -425,6 +406,68 @@ async function submitActivity() {
   closeActModal();
   renderActivities();
   showToast('💡 Idea added!');
+}
+
+// Build a single suggestion row used in both the table and the modal
+// inModal=true uses the .act-existing-item style; false uses .act-item
+function makeSuggestionRow(s, date, inModal = false) {
+  const el = document.createElement('div');
+  el.className = inModal ? 'act-existing-item' : 'act-item';
+  el.dataset.activityId = s.id;
+
+  const text = document.createElement('span');
+  text.className = inModal ? 'act-existing-text' : 'act-item-text';
+  text.textContent = `💡 ${s.suggestion}`;
+
+  const by = document.createElement('span');
+  by.className = inModal ? 'act-existing-by' : 'act-item-by';
+  by.textContent = s.name.split(' ')[0];
+
+  const voteBtn = document.createElement('button');
+  voteBtn.className = `act-vote-btn${s.myVote ? ' voted' : ''}`;
+  voteBtn.title = s.myVote ? 'Remove vote' : 'Vote for this';
+  voteBtn.innerHTML = `👍 <span class="act-vote-count">${s.voteCount}</span>`;
+  voteBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    voteActivity(s.id, date);
+  });
+
+  el.appendChild(text);
+  el.appendChild(by);
+
+  if (s.mine) {
+    const del = document.createElement('button');
+    del.className = 'act-delete';
+    del.title = 'Remove my suggestion';
+    del.textContent = '✕';
+    del.addEventListener('click', e => { e.stopPropagation(); deleteActivity(s.id, date); });
+    el.appendChild(del);
+  }
+
+  el.appendChild(voteBtn);
+  return el;
+}
+
+async function voteActivity(id, date) {
+  let res, data;
+  try {
+    res  = await fetch(`/api/activities/${id}/vote`, { method: 'POST' });
+    data = await res.json();
+  } catch {
+    showToast('Could not vote — try again');
+    return;
+  }
+  if (!res.ok) { showToast(data.error || 'Error'); return; }
+
+  // Update local state
+  for (const arr of Object.values(activities)) {
+    const s = arr.find(a => a.id === id);
+    if (s) { s.voteCount = data.voteCount; s.myVote = data.myVote; break; }
+  }
+
+  renderActivities();
+  // If the modal is open for this date, refresh it too
+  if (actModalDate === date) openActModal(date);
 }
 
 async function deleteActivity(id, date) {

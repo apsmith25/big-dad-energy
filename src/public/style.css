@@ -528,15 +528,14 @@ html, body {
 
 .act-item {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.5rem;
+  align-items: center;
+  gap: 0.4rem;
   font-size: 0.8rem;
   line-height: 1.35;
 }
 
 .act-item-text { flex: 1; color: var(--text); }
-.act-item-by   { color: var(--text-muted); font-size: 0.7rem; white-space: nowrap; }
+.act-item-by   { color: var(--text-muted); font-size: 0.7rem; white-space: nowrap; margin-right: auto; }
 
 .act-delete {
   background: none;
@@ -555,6 +554,27 @@ html, body {
   color: var(--text-muted);
   font-style: italic;
 }
+
+.act-vote-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: none;
+  border: 1px solid var(--cell-border);
+  border-radius: 100px;
+  padding: 2px 7px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all 0.15s;
+  -webkit-tap-highlight-color: transparent;
+}
+.act-vote-btn:hover { border-color: var(--accent); color: var(--accent); }
+.act-vote-btn.voted { background: var(--blue-bg); border-color: var(--blue-border); color: var(--accent); }
+.act-vote-count { font-variant-numeric: tabular-nums; }
 
 .act-add-btn {
   display: inline-flex;
@@ -625,8 +645,7 @@ html, body {
 .act-existing-item {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
+  gap: 0.4rem;
   background: #f8fafc;
   border-radius: 6px;
   padding: 0.5rem 0.65rem;
@@ -634,7 +653,7 @@ html, body {
 }
 
 .act-existing-text { flex: 1; color: var(--text); }
-.act-existing-by   { font-size: 0.7rem; color: var(--text-muted); white-space: nowrap; }
+.act-existing-by   { font-size: 0.7rem; color: var(--text-muted); white-space: nowrap; margin-right: auto; }
 
 .act-existing-empty {
   font-size: 0.82rem;

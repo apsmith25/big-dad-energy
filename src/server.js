@@ -36,6 +36,14 @@ db.exec(`
     created_at   DATETIME DEFAULT CURRENT_TIMESTAMP
   );
 
+  CREATE TABLE IF NOT EXISTS activity_votes (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    activity_id  INTEGER NOT NULL,
+    voter_id     TEXT    NOT NULL,
+    created_at   DATETIME DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(activity_id, voter_id)
+  );
+
   CREATE TABLE IF NOT EXISTS votes (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     date         TEXT    NOT NULL,
@@ -229,17 +237,58 @@ app.post('/api/vote', (req, res) => {
   });
 });
 
-// GET /api/activities — all suggestions, grouped by date
-app.get('/api/activities', (_req, res) => {
-  const rows = db
-    .prepare('SELECT id, date, suggestion, voter_id, voter_name, created_at FROM activities ORDER BY date, created_at')
-    .all();
+// GET /api/activities — all suggestions with vote counts, grouped by date
+app.get('/api/activities', (req, res) => {
+  const voterId = req.user.id;
+  const rows = db.prepare(`
+    SELECT a.id, a.date, a.suggestion, a.voter_id, a.voter_name,
+           COUNT(av.id)                                          AS vote_count,
+           MAX(CASE WHEN av.voter_id = ? THEN 1 ELSE 0 END)     AS my_vote
+    FROM activities a
+    LEFT JOIN activity_votes av ON av.activity_id = a.id
+    GROUP BY a.id
+    ORDER BY a.date, vote_count DESC, a.created_at
+  `).all(voterId);
+
   const grouped = {};
   for (const r of rows) {
     if (!grouped[r.date]) grouped[r.date] = [];
-    grouped[r.date].push({ id: r.id, suggestion: r.suggestion, name: r.voter_name, mine: r.voter_id === r.voter_id });
+    grouped[r.date].push({
+      id:        r.id,
+      suggestion:r.suggestion,
+      name:      r.voter_name,
+      mine:      r.voter_id === voterId,
+      voteCount: r.vote_count,
+      myVote:    r.my_vote === 1,
+    });
   }
   res.json(grouped);
+});
+
+// POST /api/activities/:id/vote — toggle upvote on a suggestion
+app.post('/api/activities/:id/vote', (req, res) => {
+  const voterId    = req.user.id;
+  const activityId = parseInt(req.params.id, 10);
+
+  if (!db.prepare('SELECT id FROM activities WHERE id = ?').get(activityId)) {
+    return res.status(404).json({ error: 'Not found' });
+  }
+
+  const existing = db
+    .prepare('SELECT id FROM activity_votes WHERE activity_id = ? AND voter_id = ?')
+    .get(activityId, voterId);
+
+  if (existing) {
+    db.prepare('DELETE FROM activity_votes WHERE activity_id = ? AND voter_id = ?').run(activityId, voterId);
+  } else {
+    db.prepare('INSERT OR IGNORE INTO activity_votes (activity_id, voter_id) VALUES (?, ?)').run(activityId, voterId);
+  }
+
+  const { count } = db
+    .prepare('SELECT COUNT(*) AS count FROM activity_votes WHERE activity_id = ?')
+    .get(activityId);
+
+  res.json({ id: activityId, voteCount: count, myVote: !existing });
 });
 
 // POST /api/activities  body: { date, suggestion }
