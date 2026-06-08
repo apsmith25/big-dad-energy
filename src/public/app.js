@@ -1,4 +1,4 @@
-/* Boys' Day — Google SSO edition */
+/* Big Dad Energy — meetup voting app */
 
 const LOCK_THRESHOLD = 4;
 const BLOCKED_DAYS   = 14;
@@ -6,12 +6,15 @@ const MAX_FWD_MONTHS = 6;
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentYear, currentMonth;
-let calData = null;
-let me      = null;  // { id, name, photo, email } from /api/me
+let calData    = null;
+let activities = {};   // { [date]: [{ id, suggestion, name, mine }] }
+let me         = null;
+
+// Track which date the activity modal is open for
+let actModalDate = null;
 
 // ── Boot ──────────────────────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', async () => {
-  // Load current user
   try {
     const r = await fetch('/api/me');
     if (!r.ok) { location.href = '/login'; return; }
@@ -21,7 +24,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     return;
   }
 
-  // Populate header
   const avatar = document.getElementById('user-avatar');
   avatar.src = me.photo || '';
   avatar.style.display = me.photo ? 'block' : 'none';
@@ -36,6 +38,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     body.hidden = open;
   });
 
+  // Activity modal wiring
+  document.getElementById('act-modal-close').addEventListener('click', closeActModal);
+  document.getElementById('act-overlay').addEventListener('click', e => {
+    if (e.target === document.getElementById('act-overlay')) closeActModal();
+  });
+  document.getElementById('act-submit').addEventListener('click', submitActivity);
+  document.getElementById('act-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter') submitActivity();
+  });
+
   // Month nav
   const now    = new Date();
   currentYear  = now.getFullYear();
@@ -44,7 +56,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('prev-btn').addEventListener('click', prevMonth);
   document.getElementById('next-btn').addEventListener('click', nextMonth);
 
-  loadCalendar();
+  await Promise.all([loadCalendar(), loadActivities()]);
 });
 
 // ── Month nav ─────────────────────────────────────────────────────────────────
@@ -80,7 +92,7 @@ function updateNavButtons() {
   document.getElementById('next-btn').disabled = isMaxMonth();
 }
 
-// ── Load & render ─────────────────────────────────────────────────────────────
+// ── Calendar ──────────────────────────────────────────────────────────────────
 async function loadCalendar() {
   document.getElementById('month-label').textContent = fmtMonth(currentYear, currentMonth);
   updateNavButtons();
@@ -104,7 +116,6 @@ function renderCalendar() {
   const lockedSet  = new Set(calData.lockedDates  || []);
   const blockedSet = new Set(calData.blockedDates || []);
 
-  // Leading empty cells
   for (let i = 0; i < firstDay; i++) {
     const el = document.createElement('div');
     el.className = 'cal-cell empty';
@@ -121,7 +132,6 @@ function renderCalendar() {
     const isBlocked= blockedSet.has(ds) && !isLocked;
     const info     = calData.dates[ds] || { voters: [], myVote: false };
     const count    = info.voters.length;
-    const myVote   = info.myVote;
 
     if (count > 0) hasAnyVotes = true;
 
@@ -129,20 +139,18 @@ function renderCalendar() {
     cell.className = 'cal-cell';
     cell.dataset.date = ds;
 
-    if (isPast)        cell.classList.add('past');
-    else if (isBlocked)cell.classList.add('blocked');
-    else if (isLocked) cell.classList.add('locked');
-    else if (myVote)   cell.classList.add('voted');
-    else if (count > 0)cell.classList.add('partial');
-    if (isToday)       cell.classList.add('today');
+    if (isPast)         cell.classList.add('past');
+    else if (isBlocked) cell.classList.add('blocked');
+    else if (isLocked)  cell.classList.add('locked');
+    else if (info.myVote) cell.classList.add('voted');
+    else if (count > 0)   cell.classList.add('partial');
+    if (isToday)          cell.classList.add('today');
 
-    // Date number
     const dateEl = document.createElement('div');
     dateEl.className = 'cell-date';
     dateEl.textContent = d;
     cell.appendChild(dateEl);
 
-    // Lock icon
     if (isLocked) {
       const lockEl = document.createElement('div');
       lockEl.className = 'cell-lock';
@@ -150,28 +158,13 @@ function renderCalendar() {
       cell.appendChild(lockEl);
     }
 
-    // Voter avatars (max 4)
     if (count > 0) {
       const avsEl = document.createElement('div');
       avsEl.className = 'cell-avatars';
-      info.voters.slice(0, 4).forEach(v => {
-        if (v.photo) {
-          const img = document.createElement('img');
-          img.className = 'cell-av';
-          img.src = v.photo;
-          img.alt = v.name;
-          img.referrerPolicy = 'no-referrer';
-          img.title = v.name.split(' ')[0];
-          img.onerror = () => img.replaceWith(fallbackAv(v.name));
-          avsEl.appendChild(img);
-        } else {
-          avsEl.appendChild(fallbackAv(v.name));
-        }
-      });
+      info.voters.slice(0, 4).forEach(v => avsEl.appendChild(makeAvatar(v)));
       cell.appendChild(avsEl);
     }
 
-    // Vote count badge (only when not locked)
     if (count > 0 && !isLocked) {
       const countEl = document.createElement('div');
       countEl.className = 'cell-count';
@@ -186,7 +179,6 @@ function renderCalendar() {
     grid.appendChild(cell);
   }
 
-  // Empty state — show if no votes exist in the whole month
   if (!hasAnyVotes) {
     const es = document.createElement('div');
     es.className = 'cal-empty-state';
@@ -195,7 +187,21 @@ function renderCalendar() {
   }
 }
 
-function fallbackAv(name) {
+function makeAvatar(v) {
+  if (v.photo) {
+    const img = document.createElement('img');
+    img.className = 'cell-av';
+    img.src = v.photo;
+    img.alt = v.name;
+    img.title = v.name.split(' ')[0];
+    img.referrerPolicy = 'no-referrer';
+    img.onerror = () => img.replaceWith(makeFallbackAv(v.name));
+    return img;
+  }
+  return makeFallbackAv(v.name);
+}
+
+function makeFallbackAv(name) {
   const el = document.createElement('div');
   el.className = 'cell-av-fallback';
   el.title = name.split(' ')[0];
@@ -225,17 +231,21 @@ async function handleVote(ds) {
 
   if (!res.ok) { showToast(data.error || 'Cannot vote here'); return; }
 
-  // Update local state
   if (!calData.dates) calData.dates = {};
   calData.dates[ds] = { voters: data.voters, myVote: data.action === 'added', locked: data.locked };
 
   if (data.locked) {
     if (!calData.lockedDates.includes(ds)) calData.lockedDates.push(ds);
     calData.blockedDates = rebuildBlocked(calData.lockedDates);
-    showToast(`🔒 ${fmtDate(ds)} is LOCKED IN — start the group chat`);
+    showToast(`🔒 ${fmtDate(ds)} is locked in — Big Dad Energy confirmed`);
+    renderActivities();
   } else {
     const idx = calData.lockedDates.indexOf(ds);
-    if (idx > -1) { calData.lockedDates.splice(idx, 1); calData.blockedDates = rebuildBlocked(calData.lockedDates); }
+    if (idx > -1) {
+      calData.lockedDates.splice(idx, 1);
+      calData.blockedDates = rebuildBlocked(calData.lockedDates);
+      renderActivities();
+    }
     if (data.action === 'added') {
       const need = LOCK_THRESHOLD - data.voteCount;
       showToast(`✅ You're in for ${fmtDate(ds)} — ${need} more vote${need !== 1 ? 's' : ''} needed`);
@@ -259,6 +269,169 @@ function rebuildBlocked(lockedDates) {
   return [...s];
 }
 
+// ── Activities ────────────────────────────────────────────────────────────────
+async function loadActivities() {
+  try {
+    const r  = await fetch('/api/activities');
+    activities = await r.json();
+  } catch {
+    activities = {};
+  }
+  renderActivities();
+}
+
+function renderActivities() {
+  const section = document.getElementById('activities-section');
+  const table   = document.getElementById('activities-table');
+
+  // Collect all locked dates across all months (not just current)
+  const allLocked = calData?.lockedDates || [];
+
+  // Also include dates that have activities but might not be locked yet
+  const allDatesWithActivity = Object.keys(activities);
+  const allDates = [...new Set([...allLocked, ...allDatesWithActivity])]
+    .filter(d => d >= todayStr())
+    .sort();
+
+  if (allDates.length === 0) {
+    section.hidden = true;
+    return;
+  }
+
+  section.hidden = false;
+  table.innerHTML = '';
+
+  for (const date of allDates) {
+    const suggestions = activities[date] || [];
+    const isLocked    = allLocked.includes(date);
+
+    const row = document.createElement('div');
+    row.className = 'act-row';
+
+    // Date cell
+    const dateCell = document.createElement('div');
+    dateCell.className = 'act-date-cell';
+    const d = new Date(date + 'T00:00:00');
+    dateCell.innerHTML = `
+      <div class="act-date-day">${d.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric' })}</div>
+      <div class="act-date-month">${d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}${isLocked ? ' 🔒' : ''}</div>
+    `;
+
+    // Suggestions cell
+    const sugsCell = document.createElement('div');
+    sugsCell.className = 'act-suggestions';
+
+    if (suggestions.length === 0) {
+      const none = document.createElement('div');
+      none.className = 'act-none';
+      none.textContent = 'No ideas yet';
+      sugsCell.appendChild(none);
+    } else {
+      for (const s of suggestions) {
+        const item = document.createElement('div');
+        item.className = 'act-item';
+        item.innerHTML = `
+          <span class="act-item-text">💡 ${escHtml(s.suggestion)}</span>
+          <span class="act-item-by">${escHtml(s.name.split(' ')[0])}</span>
+        `;
+        if (s.mine) {
+          const del = document.createElement('button');
+          del.className = 'act-delete';
+          del.title = 'Remove';
+          del.textContent = '✕';
+          del.addEventListener('click', () => deleteActivity(s.id, date));
+          item.appendChild(del);
+        }
+        sugsCell.appendChild(item);
+      }
+    }
+
+    const addBtn = document.createElement('button');
+    addBtn.className = 'act-add-btn';
+    addBtn.textContent = '+ Suggest something';
+    addBtn.addEventListener('click', () => openActModal(date));
+    sugsCell.appendChild(addBtn);
+
+    row.appendChild(dateCell);
+    row.appendChild(sugsCell);
+    table.appendChild(row);
+  }
+}
+
+// ── Activity modal ────────────────────────────────────────────────────────────
+function openActModal(date) {
+  actModalDate = date;
+  const d = new Date(date + 'T00:00:00');
+  document.getElementById('act-modal-date').textContent =
+    d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+
+  // Populate existing suggestions
+  const existing = document.getElementById('act-existing');
+  existing.innerHTML = '';
+  const sugs = activities[date] || [];
+  if (sugs.length === 0) {
+    existing.innerHTML = `<div class="act-existing-empty">No suggestions yet — be first!</div>`;
+  } else {
+    for (const s of sugs) {
+      const el = document.createElement('div');
+      el.className = 'act-existing-item';
+      el.innerHTML = `
+        <span class="act-existing-text">💡 ${escHtml(s.suggestion)}</span>
+        <span class="act-existing-by">${escHtml(s.name.split(' ')[0])}</span>
+      `;
+      existing.appendChild(el);
+    }
+  }
+
+  document.getElementById('act-input').value = '';
+  document.getElementById('act-overlay').classList.remove('hidden');
+  setTimeout(() => document.getElementById('act-input').focus(), 80);
+}
+
+function closeActModal() {
+  document.getElementById('act-overlay').classList.add('hidden');
+  actModalDate = null;
+}
+
+async function submitActivity() {
+  const input = document.getElementById('act-input');
+  const text  = input.value.trim();
+  if (!text || !actModalDate) return;
+
+  let res, data;
+  try {
+    res  = await fetch('/api/activities', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ date: actModalDate, suggestion: text }),
+    });
+    data = await res.json();
+  } catch {
+    showToast('Could not save — try again');
+    return;
+  }
+
+  if (!res.ok) { showToast(data.error || 'Error'); return; }
+
+  if (!activities[actModalDate]) activities[actModalDate] = [];
+  activities[actModalDate].push({ ...data, mine: true });
+
+  closeActModal();
+  renderActivities();
+  showToast('💡 Idea added!');
+}
+
+async function deleteActivity(id, date) {
+  try {
+    await fetch(`/api/activities/${id}`, { method: 'DELETE' });
+  } catch {
+    showToast('Could not remove — try again');
+    return;
+  }
+  activities[date] = (activities[date] || []).filter(s => s.id !== id);
+  renderActivities();
+}
+
 // ── Toast ─────────────────────────────────────────────────────────────────────
 let toastTimer;
 function showToast(msg) {
@@ -272,11 +445,12 @@ function showToast(msg) {
 
 // ── Utilities ─────────────────────────────────────────────────────────────────
 function todayStr() { return new Date().toISOString().slice(0, 10); }
-
 function fmtMonth(y, m) {
   return new Date(y, m, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
 }
-
 function fmtDate(ds) {
   return new Date(ds + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+function escHtml(s) {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }

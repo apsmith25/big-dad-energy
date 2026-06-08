@@ -27,6 +27,15 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
 const db = new Database(path.join(DATA_DIR, 'boysday.db'));
 
 db.exec(`
+  CREATE TABLE IF NOT EXISTS activities (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    date         TEXT    NOT NULL,
+    suggestion   TEXT    NOT NULL,
+    voter_id     TEXT    NOT NULL,
+    voter_name   TEXT    NOT NULL,
+    created_at   DATETIME DEFAULT CURRENT_TIMESTAMP
+  );
+
   CREATE TABLE IF NOT EXISTS votes (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     date         TEXT    NOT NULL,
@@ -193,7 +202,7 @@ app.post('/api/vote', (req, res) => {
   const lockedSet   = new Set(lockedDates);
 
   if (blockedSet.has(date) && !lockedSet.has(date)) {
-    return res.status(400).json({ error: 'Date is blacked out' });
+    return res.status(400).json({ error: 'That date is locked out by a nearby Boys\' Day' });
   }
 
   const existing = db
@@ -218,6 +227,48 @@ app.post('/api/vote', (req, res) => {
     voteCount: voters.length,
     locked:    voters.length >= LOCK_THRESHOLD,
   });
+});
+
+// GET /api/activities — all suggestions, grouped by date
+app.get('/api/activities', (_req, res) => {
+  const rows = db
+    .prepare('SELECT id, date, suggestion, voter_id, voter_name, created_at FROM activities ORDER BY date, created_at')
+    .all();
+  const grouped = {};
+  for (const r of rows) {
+    if (!grouped[r.date]) grouped[r.date] = [];
+    grouped[r.date].push({ id: r.id, suggestion: r.suggestion, name: r.voter_name, mine: r.voter_id === r.voter_id });
+  }
+  res.json(grouped);
+});
+
+// POST /api/activities  body: { date, suggestion }
+app.post('/api/activities', (req, res) => {
+  const { date, suggestion } = req.body;
+  const { id: voterId, name: voterName } = req.user;
+
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return res.status(400).json({ error: 'Invalid date' });
+  }
+  const text = (suggestion || '').trim().slice(0, 120);
+  if (!text) return res.status(400).json({ error: 'Suggestion cannot be empty' });
+
+  const { lastInsertRowid } = db
+    .prepare('INSERT INTO activities (date, suggestion, voter_id, voter_name) VALUES (?, ?, ?, ?)')
+    .run(date, text, voterId, voterName);
+
+  res.json({ id: lastInsertRowid, date, suggestion: text, name: voterName, mine: true });
+});
+
+// DELETE /api/activities/:id — only own suggestions
+app.delete('/api/activities/:id', (req, res) => {
+  const { id: voterId } = req.user;
+  const { id } = req.params;
+  const row = db.prepare('SELECT voter_id FROM activities WHERE id = ?').get(id);
+  if (!row) return res.status(404).json({ error: 'Not found' });
+  if (row.voter_id !== voterId) return res.status(403).json({ error: 'Not yours' });
+  db.prepare('DELETE FROM activities WHERE id = ?').run(id);
+  res.json({ ok: true });
 });
 
 app.listen(PORT, () => console.log(`Boys' Day on :${PORT} — ${BASE_URL}`));

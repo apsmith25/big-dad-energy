@@ -449,6 +449,221 @@ html, body {
   border-color: #c4ced8;
 }
 
+/* ── Activities section ──────────────────────────────────────── */
+.activities-section {
+  margin: 0.5rem 0.65rem 0;
+  border-radius: var(--radius);
+  overflow: hidden;
+  border: 1.5px solid var(--cell-border);
+  background: #fff;
+}
+
+.activities-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0.75rem 1rem 0.55rem;
+  border-bottom: 1px solid var(--cell-border);
+}
+
+.activities-title {
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: var(--navy);
+}
+
+.activities-sub {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.act-row {
+  display: grid;
+  grid-template-columns: 90px 1fr;
+  border-bottom: 1px solid var(--cell-border);
+}
+.act-row:last-child { border-bottom: none; }
+
+.act-date-cell {
+  padding: 0.75rem 0.75rem 0.75rem 1rem;
+  border-right: 1px solid var(--cell-border);
+  background: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 1px;
+}
+
+.act-date-day {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--navy);
+  line-height: 1.2;
+}
+
+.act-date-month {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.act-suggestions {
+  padding: 0.6rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.act-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+.act-item-text { flex: 1; color: var(--text); }
+.act-item-by   { color: var(--text-muted); font-size: 0.7rem; white-space: nowrap; }
+
+.act-delete {
+  background: none;
+  border: none;
+  color: #cbd5e1;
+  cursor: pointer;
+  font-size: 0.75rem;
+  padding: 0 2px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.act-delete:hover { color: #ef4444; }
+
+.act-none {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.act-add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  background: none;
+  border: 1px dashed var(--cell-border);
+  border-radius: 6px;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.3rem 0.6rem;
+  cursor: pointer;
+  margin-top: 0.25rem;
+  transition: border-color 0.15s, color 0.15s;
+  -webkit-tap-highlight-color: transparent;
+}
+.act-add-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+/* ── Activity modal ──────────────────────────────────────────── */
+.act-modal {
+  max-width: 380px;
+  padding: 1.25rem 1.25rem 1.5rem;
+}
+
+.act-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+
+.act-modal-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  margin-bottom: 0.2rem;
+}
+
+.act-modal-datestr {
+  font-size: 1.1rem;
+  font-weight: 800;
+  color: var(--navy);
+}
+
+.act-close {
+  background: none;
+  border: none;
+  font-size: 1rem;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 2px 4px;
+  line-height: 1;
+}
+.act-close:hover { color: var(--text); }
+
+.act-existing {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.act-existing-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  background: #f8fafc;
+  border-radius: 6px;
+  padding: 0.5rem 0.65rem;
+  font-size: 0.82rem;
+}
+
+.act-existing-text { flex: 1; color: var(--text); }
+.act-existing-by   { font-size: 0.7rem; color: var(--text-muted); white-space: nowrap; }
+
+.act-existing-empty {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  font-style: italic;
+  text-align: center;
+  padding: 0.5rem 0;
+}
+
+.act-input-row {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.act-input {
+  flex: 1;
+  border: 1.5px solid var(--cell-border);
+  border-radius: var(--radius-sm);
+  padding: 0.65rem 0.8rem;
+  font-size: 0.9rem;
+  outline: none;
+  color: var(--text);
+  background: #f8fafc;
+  transition: border-color 0.15s;
+}
+.act-input:focus { border-color: var(--accent); background: #fff; }
+
+.act-submit-btn {
+  background: var(--navy);
+  color: #fff;
+  border: none;
+  border-radius: var(--radius-sm);
+  padding: 0.65rem 1rem;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s;
+}
+.act-submit-btn:hover { background: var(--navy-mid); }
+
 /* ── Toast ───────────────────────────────────────────────────── */
 .toast {
   position: fixed;

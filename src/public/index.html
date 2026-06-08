@@ -6,14 +6,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#0f2d52">
-  <title>Boys' Day</title>
+  <title>Big Dad Energy</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <div id="app">
 
     <header class="app-header">
-      <div class="header-title">🍺 Boys' Day</div>
+      <div class="header-title">💪 Big Dad Energy</div>
       <div id="user-chip" class="user-chip">
         <img id="user-avatar" class="user-avatar" src="" alt="" referrerpolicy="no-referrer">
         <span id="user-name" class="user-name"></span>
@@ -29,8 +29,8 @@
       </button>
       <div class="info-body" id="info-body" hidden>
         <div class="info-rule"><span>📅</span><span>Tap any date to throw your vote in</span></div>
-        <div class="info-rule"><span>🔒</span><span>4 votes locks that date — Boys' Day is on</span></div>
-        <div class="info-rule"><span>🚫</span><span>The 2 weeks after a locked date go dark</span></div>
+        <div class="info-rule"><span>🔒</span><span>4 votes locks that date — it's happening</span></div>
+        <div class="info-rule"><span>🚫</span><span>A locked date blocks out the next 2 weeks</span></div>
         <div class="info-rule"><span>↩️</span><span>Tap your voted date again to take it back</span></div>
       </div>
     </div>
@@ -49,6 +49,14 @@
       <div id="cal-grid" class="cal-grid"></div>
     </div>
 
+    <section id="activities-section" class="activities-section" hidden>
+      <div class="activities-header">
+        <span class="activities-title">📋 Activity Ideas</span>
+        <span class="activities-sub">What are we actually doing?</span>
+      </div>
+      <div id="activities-table"></div>
+    </section>
+
     <div class="legend">
       <div class="legend-item"><span class="ld locked"></span>Locked in</div>
       <div class="legend-item"><span class="ld voted"></span>You're in</div>
@@ -56,6 +64,26 @@
       <div class="legend-item"><span class="ld blocked"></span>Blacked out</div>
     </div>
 
+  </div>
+
+  <!-- Activity suggestion modal -->
+  <div id="act-overlay" class="overlay hidden">
+    <div class="modal act-modal">
+      <div class="act-modal-head">
+        <div>
+          <div class="act-modal-label">Suggest something for</div>
+          <div id="act-modal-date" class="act-modal-datestr"></div>
+        </div>
+        <button id="act-modal-close" class="act-close">✕</button>
+      </div>
+      <div id="act-existing" class="act-existing"></div>
+      <div class="act-input-row">
+        <input id="act-input" type="text" class="act-input"
+               placeholder="e.g. Bowling at 7pm, poker night…" maxlength="120"
+               autocomplete="off" autocorrect="off">
+        <button id="act-submit" class="act-submit-btn">Add</button>
+      </div>
+    </div>
   </div>
 
   <script src="app.js"></script>
